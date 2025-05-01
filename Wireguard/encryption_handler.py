@@ -1,8 +1,6 @@
-# Inside encryption_handler.py
 
 import struct
 from primitives import Primitives
-import nacl.exceptions # Ensure this is imported if used in Primitives
 
 class EncryptionHandler:
     def __init__(self, sending_key, receiving_key, server_sender_index, sending_nonce_counter):
@@ -12,7 +10,7 @@ class EncryptionHandler:
         self.sending_nonce_counter = sending_nonce_counter
         self.toolbox = Primitives()
 
-    def encrypt(self, msgpack_bytes: bytes): # Renamed input parameter for clarity
+    def encrypt(self, msgpack_bytes: bytes): 
         """
         Encrypts pre-serialized MessagePack bytes using AEAD and wraps them
         in a WireGuard transport data message (Type 4).
@@ -92,7 +90,6 @@ class EncryptionHandler:
             print(f"Not a transport message type (Expected 0x04, Got {msg_type!r})")
             return None
 
-        # Optional: Verify receiver index if needed (matches self.msg_sender_index)
 
         received_counter_bytes = transport_data[8:16]
         ciphertext_with_tag = transport_data[16:] # Includes payload + Poly1305 tag
@@ -114,7 +111,7 @@ class EncryptionHandler:
 
             # Return the raw decrypted bytes (which should be MessagePack)
             print(f"Decrypted bytes: {plaintext_bytes!r}")
-            return plaintext_bytes # Calling code needs to msgpack.unpackb() this
+            return plaintext_bytes
 
         except struct.error as e:
             print(f"Error unpacking counter: {e}")
