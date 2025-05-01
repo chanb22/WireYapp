@@ -326,7 +326,7 @@ class Handshake:
 
             # Store the server's sender index
             self.server_sender_index = resp_sender_index_server
-
+            
             print("Transport keys derived successfully.")
             print(f" Client Sending Key Ready: ...{self.sending_key[-4:].hex()}")
             print(f" Client Receiving Key Ready: ...{self.receiving_key[-4:].hex()}")
@@ -355,34 +355,49 @@ class Handshake:
                 print(f"Error closing socket: {e}")
 
 
-if __name__ == "__main__":
-    manager = None
-    try:
-        manager = Handshake()
+    def initiate_handshake(self):
+        """
+        Initiates the handshake process with the server.
+        
+        Returns:
+            tuple or None: A tuple containing (socket, sending_key, receiving_key, 
+                          server_sender_index, sending_nonce) if successful, 
+                          None if handshake fails.
+        """
+        connected = False
+        try:
+            # Use self directly instead of creating a new instance
+            
+            # Construct the message and update internal state
+            initiation_msg_bytes = self.construct_initiation_message()
 
-        # Construct the message and update internal state
-        initiation_msg_bytes = manager.construct_initiation_message()
-
-        if initiation_msg_bytes:
-            # Send the constructed message
-            if manager.send_message(initiation_msg_bytes):
-                print("\nInitiation message sent successfully.")
-                print("Ready to receive response.")
-                if manager.receive_and_process_response(): 
-                      print("Handshake complete!")
+            if initiation_msg_bytes:
+                # Send the constructed message
+                if self.send_message(initiation_msg_bytes):
+                    print("\nInitiation message sent successfully.")
+                    print("Ready to receive response.")
+                    if self.receive_and_process_response(): 
+                        print("Handshake complete!")
+                        connected = True
+                    else:
+                        print("Handshake failed during response.")
                 else:
-                     print("Handshake failed during response.")
-
+                    print("\nFailed to send initiation message.")
             else:
-                print("\nFailed to send initiation message.")
-        else:
-            print("\nFailed to construct initiation message.")
+                print("\nFailed to construct initiation message.")
 
-    except ValueError as e:
-        print(f"Initialization or Key Error: {e}")
-    except Exception as e:
-        print(f"An unexpected error occurred: {e}")
-    finally:
-        # Close the socket if it was opened
-        if manager:
-            manager.close_socket()
+        except ValueError as e:
+            print(f"Initialization or Key Error: {e}")
+        except Exception as e:
+            print(f"An unexpected error occurred: {e}")
+        finally:
+            if connected:
+                return (self.sock, self.sending_key, self.receiving_key, self.server_sender_index, self.sending_nonce)
+            else:
+                self.close_socket()
+                return None
+
+if __name__ == "__main__": 
+    # Example usage
+    handshake_manager = Handshake()
+    handshake_manager.initiate_handshake()
