@@ -1,26 +1,23 @@
-
 import struct
 from primitives import Primitives
+import collections # For a simple deque-based window example
 
 class EncryptionHandler:
+    REPLAY_WINDOW_SIZE = 64 # Example size
+
     def __init__(self, sending_key, receiving_key, server_sender_index, sending_nonce_counter):
         self.sending_key = sending_key
         self.receiving_key = receiving_key
-        self.server_sender_index = server_sender_index
+        self.server_sender_index = server_sender_index 
         self.sending_nonce_counter = sending_nonce_counter
         self.toolbox = Primitives()
 
-    def encrypt(self, msgpack_bytes: bytes): 
-        """
-        Encrypts pre-serialized MessagePack bytes using AEAD and wraps them
-        in a WireGuard transport data message (Type 4).
+        self.highest_received_nonce = -1 
+        self.received_nonces_in_window = collections.deque(maxlen=self.REPLAY_WINDOW_SIZE)
 
-        Args:
-            msgpack_bytes (bytes): The MessagePack serialized data to encrypt.
 
-        Returns:
-            bytes: The complete WireGuard transport message, or None on error.
-        """
+    def encrypt(self, msgpack_bytes: bytes):
+
         if self.sending_key is None or self.server_sender_index is None:
             print("Error: Handshake not complete or keys not derived. Cannot encrypt.")
             return None
@@ -29,60 +26,71 @@ class EncryptionHandler:
              return None
 
         try:
-            # --- Prepare WireGuard Header ---
             msg_type = b'\x04'
             msg_reserved = b'\x00\x00\x00'
-            msg_receiver_index = self.server_sender_index # Use index learned from handshake
+            msg_receiver_index = self.server_sender_index
 
             header_part1 = msg_type + msg_reserved + msg_receiver_index
 
             current_nonce_int = self.sending_nonce_counter
-            msg_counter_bytes = struct.pack('<Q', current_nonce_int) # 8 bytes, little-endian
+            msg_counter_bytes = struct.pack('<Q', current_nonce_int)
 
-            # --- Encrypt the MessagePack Payload ---
-            # The plaintext (P) IS the msgpack_bytes directly.
-            # Associated data (epsilon) is empty.
             ciphertext_with_tag = self.toolbox.AEAD_encrypt(
                 self.sending_key,
                 current_nonce_int,
-                msgpack_bytes, # Encrypt the msgpack bytes directly
-                b''            # Empty associated data
+                msgpack_bytes,
+                b''
             )
 
             if ciphertext_with_tag is None:
                 print("Error: AEAD encryption failed for transport message.")
-                return None # Don't increment nonce
+                return None
 
-            # --- Assemble Final WireGuard Transport Message ---
-            # Header + Nonce + Encrypted Payload
             transport_message = header_part1 + msg_counter_bytes + ciphertext_with_tag
-
-            # Increment nonce AFTER successful encryption and assembly
             self.sending_nonce_counter += 1
-
             return transport_message
-
         except Exception as e:
             print(f"Error during transport message encryption: {e}")
             return None
 
+    def _is_nonce_valid(self, received_nonce: int) -> bool:
+        """
+        Checks nonce against the replay window.
+        Updates window state if nonce is new and valid.
+        """
+        if received_nonce > self.highest_received_nonce:
+        
+            if received_nonce in self.received_nonces_in_window: 
+                 print(f"Nonce {received_nonce} > highest {self.highest_received_nonce} but already in window? Logic error.")
+                 return False # Should be impossible
+
+            self.highest_received_nonce = received_nonce
+            self.received_nonces_in_window.append(received_nonce) # Add to seen
+            return True
+        else:
+            # Nonce is older or equal to the highest seen. Check if it's within window and not a replay.
+         
+            if received_nonce <= self.highest_received_nonce - self.REPLAY_WINDOW_SIZE:
+                print(f"Nonce {received_nonce} is too old (highest: {self.highest_received_nonce}, window: {self.REPLAY_WINDOW_SIZE})")
+                return False 
+
+ 
+            if received_nonce in self.received_nonces_in_window:
+                print(f"Nonce {received_nonce} is a replay within the window.")
+                return False 
+            
+            # It's within the window and not seen before
+            self.received_nonces_in_window.append(received_nonce)
+            return True
+
+
     def decrypt(self, transport_data: bytes):
-        """
-        Decrypts a WireGuard transport data message (Type 4).
-
-        Args:
-            transport_data (bytes): The received WireGuard message.
-
-        Returns:
-            bytes | None: The decrypted plaintext (MessagePack bytes), or None on failure.
-        """
         if self.receiving_key is None:
              print("Error: Handshake not complete or keys not derived. Cannot decrypt.")
              return None
 
-        # Minimum length: header(1+3+4) + counter(8) + tag(16) = 32
-        if len(transport_data) < 32:
-            print("Transport message too short for header+tag")
+        if len(transport_data) < 32: # header(8) + counter(8) + tag(16)
+            print("Transport message too short for header+counter+tag")
             return None
 
         msg_type = transport_data[0:1]
@@ -90,14 +98,13 @@ class EncryptionHandler:
             print(f"Not a transport message type (Expected 0x04, Got {msg_type!r})")
             return None
 
-
         received_counter_bytes = transport_data[8:16]
-        ciphertext_with_tag = transport_data[16:] # Includes payload + Poly1305 tag
+        ciphertext_with_tag = transport_data[16:]
 
         try:
             received_counter_int = struct.unpack('<Q', received_counter_bytes)[0]
 
-            # Decrypt using receiving key
+            #Attempt AEAD Decryption (which includes tag verification)
             plaintext_bytes = self.toolbox.AEAD_decrypt(
                 self.receiving_key,
                 received_counter_int,
@@ -106,11 +113,17 @@ class EncryptionHandler:
             )
 
             if plaintext_bytes is None:
-                print("Transport message decryption failed! (Likely invalid tag/key/nonce)")
+               
+                print("Transport message decryption failed! (Likely invalid tag/key/nonce combination)")
                 return None
 
-            # Return the raw decrypted bytes (which should be MessagePack)
-            print(f"Decrypted bytes: {plaintext_bytes!r}")
+            # If decryption was successful, THEN check nonce against replay window.
+            if not self._is_nonce_valid(received_counter_int):
+                print(f"Nonce {received_counter_int} failed replay protection check. Discarding.")
+                return None
+
+            # If we reach here, decryption was successful AND nonce is valid.
+            print(f"Decrypted bytes: {plaintext_bytes!r} with nonce {received_counter_int}")
             return plaintext_bytes
 
         except struct.error as e:
