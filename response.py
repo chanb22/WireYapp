@@ -1,5 +1,4 @@
 import state
-import request
 
 class Message:
     __slots__ = () # read-only constants
@@ -54,66 +53,49 @@ class Message:
     WHOAMI: int = 32
     WHOIS: int = 31
 
+# decide what to do when we receive a response by checking the response_type and calling appropriate function
 def handle_response(message: dict) -> Message:
     response_type: int | None = message.get('response_type')
 
     match response_type:
         # session messages
         case Message.CONNECT:
-            print('received connect')
             return connect(message)
         case Message.PING:
-            print('received ping')
             return ping(message)
         case Message.DISCONNECT:
-            print('received diconnect')
             return disconnect(message)
         case Message.OK:
-            print('received ok')
             return ok(message)
         case Message.ERROR:
-            print('received error')
             return error(message)
         case Message.SERVER_MESSAGE:
-            print('received server_message')
             return server_message(message)
         case Message.SERVER_SHUTDOWN:
-            print('received server_shutdown')
             return server_shutdown(message)
         # channel messages
         case Message.CHANNEL_CREATE:
-            print('received channel_create')
             return channel_create(message)
         case Message.CHANNEL_LIST:
-            print('received channel_list')
             return channel_list(message)
         case Message.CHANNEL_INFO:
-            print('received channel_info')
             return channel_info(message)
         case Message.CHANNEL_JOIN:
-            print('received channel_join')
             return channel_join(message)
         case Message.CHANNEL_LEAVE:
-            print('received channel_leave')
             return channel_leave(message)
         case Message.CHANNEL_MESSAGE:
-            print('received channel_message')
             return channel_message(message)
         # user messages
         case Message.SET_USERNAME:
-            print('received set_username')
             return set_username(message)
         case Message.USER_LIST:
-            print('received user_list')
             return user_list(message)
         case Message.USER_MESSAGE:
-            print('received user_message')
             return user_message(message)
         case Message.WHOAMI:
-            print('received whoami')
             return whoami(message)
         case Message.WHOIS:
-            print('received whois')
             return whois(message)
         case _:
             print("Error: invalid message_type received.")
@@ -126,6 +108,7 @@ def connect(message: dict) -> Message:
     state.online = True
     return Message.CONNECT
 
+# used for keepalive
 def ping(message: dict) -> Message:
     state.keepalive_received = True
     state.online = True
@@ -136,10 +119,12 @@ def disconnect(message: dict) -> Message:
     state.disconnect()
     return Message.DISCONNECT
 
+# usually received when a user message was successfully sent
 def ok(message: dict) -> Message:
     state.dequeue_message(response_handle=message.get(Message.RESPONSE_HANDLE))
     return Message.OK
 
+# the server didn't like a request
 def error(message: dict) -> Message:
     state.error_message = message.get('error')
     return Message.ERROR
@@ -159,6 +144,7 @@ def channel_create(message: dict) -> Message:
     state.join_channel(name=message.get(Message.CHANNEL), username=state.username)
     return Message.CHANNEL_CREATE
 
+# get pagable channel list
 def channel_list(message: dict) -> Message:
     if state.channel_list_offset == 0:
         state.channel_list_new = message.get(Message.CHANNELS)
@@ -199,6 +185,7 @@ def set_username(message: dict) -> Message:
         state.username = message.get(Message.NEW_USERNAME)
     return Message.SET_USERNAME
 
+# get pagable user list
 def user_list(message: dict) -> Message:
     if state.user_list_offset == 0:
         state.user_list_new = message.get(Message.USERS)
@@ -219,6 +206,7 @@ def user_message(message: dict) -> Message:
     state.notification = message.get(Message.FROM_USERNAME) + ": " + message.get(Message.MESSAGE)[:50]
     return Message.USER_MESSAGE
 
+# if our username is different, we update our username
 def whoami(message: dict) -> Message:
     if state.username != message.get(Message.USERNAME):
         state.update_username(old=state.username, new=message.get(Message.USERNAME))

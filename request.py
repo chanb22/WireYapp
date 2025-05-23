@@ -36,6 +36,7 @@ class Message:
     WHOAMI: int = 11
     WHOIS: int = 10
 
+# generate a random request handle
 def get_request_handle() -> int:
     return random.randint(0, 2**32 - 1)
 
@@ -44,6 +45,7 @@ def connect() -> None:
                 Message.REQUEST_HANDLE: get_request_handle() }
     transport.send_request(message)
 
+# used for keepalive
 def ping(session: int) -> None:
     message = { Message.REQUEST_TYPE: Message.PING,
                 Message.SESSION: session,
@@ -70,6 +72,7 @@ def channel_create(session: int, channel: str, description: str) -> None:
                 Message.DESCRIPTION: description }
     transport.send_request(message)
 
+# pageable channel list
 def channel_list(session: int, offset: int | None) -> None:
     message = { Message.REQUEST_TYPE: Message.CHANNEL_LIST,
                 Message.SESSION: session,
@@ -121,6 +124,7 @@ def set_username(session: int, username: str) -> None:
                 Message.USERNAME: username }
     transport.send_request(message)
 
+# pageable user list
 def user_list(session: int, channel: str | None, offset: int | None) -> None:
     message = { Message.REQUEST_TYPE: Message.USER_LIST,
                 Message.SESSION: session,
