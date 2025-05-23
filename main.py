@@ -1,276 +1,500 @@
-import asyncio
-import socket
-import random
-import msgpack
-from dataclasses import dataclass
-import nacl
-import nacl.bindings
-import nacl.public
+from nicegui import ui, app
 
-# Base64 encoded server static public key = ZixewENi85M3vxEUIu0TC5/nrzuUsHAT4ZTdhc8BC0M=
-SERVER_STATIC_PUBLIC_KEY = b'f,^\xc0Cb\xf3\x937\xbf\x11\x14"\xed\x13\x0b\x9f\xe7\xaf;\x94\xb0p\x13\xe1\x94\xdd\x85\xcf\x01\x0bC'
+import state
+import threading
+import time
+import transport
+import request
+import response
 
-class State:
-    sock: socket.socket = None
-    session: int = None
-    username: str = None
-    keepalive: bool = False
-    listener_task: asyncio.Task = None
-    keepalive_task: asyncio.Task = None
-    pending_requests: list[dict] = []
-
-def DH(private_key, public_key):
-    return nacl.bindings.crypto_scalarmult(n=private_key, p=public_key)
-
-def DH_Generate():
-    private_key = nacl.public.PrivateKey.generate()
-    return (private_key, secret_key.public_key)
-
-def AEAD():
-    pass
-
-def Hash():
-    pass
-
-def MixHash():
-    pass
-
-def Mac():
-    pass
-
-def Hmac():
-    pass
-
-def Kdf():
-    pass
-
-def Timestamp():
-    pass
-
-def encryptRequest(request: dict) -> bytes:
-    pass
-
-def decryptResponse(response: bytes) -> dict:
-    pass
-
-def get_request_handle() -> int:
-    return random.randint(0, 2**32 - 1)
-
-class RequestType:
-    __slots__ = () # read-only constants
-    
-    # session messages
-    CONNECT:int = 1
-    DISCONNECT:int = 23
-    PING:int = 3
-
-    # channel messages
-    CHANNEL_CREATE:int = 4
-    CHANNEL_LIST:int = 5
-    CHANNEL_INFO:int = 6
-    CHANNEL_JOIN:int = 7
-    CHANNEL_LEAVE:int = 8
-    CHANNEL_MESSAGE:int = 9
-
-    # user messages
-    SET_USERNAME:int = 13
-    USER_LIST:int = 14
-    USER_MESSAGE:int = 12
-    WHOAMI:int = 11
-    WHOIS:int = 10
-
-class ResponseType:
-    __slots__ = () # read-only constants
-
-    # session messages
-    CONNECT: int = 22
-    DISCONNECT: int = 22
-    PING: int = 24
-    OK: int = 21
-    ERROR: int = 20
-    SERVER_MESSAGE: int = 36
-    SERVER_SHUTDOWN: int = 37
-
-    # channel messages
-    CHANNEL_CREATE: int = 25
-    CHANNEL_LIST: int = 26
-    CHANNEL_INFO: int = 27
-    CHANNEL_JOIN: int = 28
-    CHANNEL_LEAVE: int = 29
-    CHANNEL_MESSAGE: int = 30
-
-    # user messages
-    SET_USERNAME: int = 34
-    USER_LIST: int = 35
-    USER_MESSAGE: int = 33
-    WHOAMI: int = 32
-    WHOIS: int = 31
-
-@dataclass (frozen=True)
-class Request:
-    request_type: int
-    request_handle: int = get_request_handle()
-
-@dataclass (frozen=True)
-class ConnectRequest(Request):
-    request_type = RequestType.CONNECT
-
-@dataclass (frozen=True)
-class PingRequest(Request):
-    request_type: int = RequestType.PING
-    session: int = State.session
-
-async def response_handler(response: dict) -> None:
-    response_type: int = response.get('response_type')
-    print("DEBUG: RESPONSE TYPE IS:", response_type, "ResponseType.CONNECT is", ResponseType.CONNECT)
-    response_handle: int = response.get('response_handle')
-    if response_handle is not None:
-        removed: bool = False
-        for pending_request in State.pending_requests:
-            if pending_request.get('request_handle') == response_handle:
-                State.pending_requests.remove(pending_request)
-                removed = True
-        if removed:
-            print("DEBUG: removed pending request")
-        else:
-            print("DEBUG: failed to remove pending request")
-    else:
-        print("DEBUG: response_handle is None")
-
-    match response_type:
+def refresh(what: response.Message) -> None:
+    match what:
         # session messages
-        case ResponseType.CONNECT:
-            if State.session is None: # we are connected
-                State.session = response.get('session')
-                print("DEBUG: connected.", "session:", State.session)
-            else: # we are disconnected
-                State.session = None
-                print("DEBUG: disconnected.")
-        case ResponseType.PING:
-            State.keepalive = True
-            print("DEBUG: received keepalive response")
-        case ResponseType.OK:
-            print("DEBUG: received ok response")
-        case ResponseType.ERROR:
-            print("DEBUG: received error response:", response.get('error'))
-        case ResponseType.SERVER_MESSAGE:
-            print("DEBUG: received server message:", response.get('message'))
-        case ResponseType.SERVER_SHUTDOWN:
-            print("DEBUG: server shutdown:", response.get('message'))
+        case response.Message.CONNECT:
+            if not (state.error_message or state.disconnect_message or state.shutdown_message):
+                status.refresh()
+            chat.refresh()
+        case response.Message.ONLINE:
+            if not (state.error_message or state.disconnect_message or state.shutdown_message):
+                status.refresh()
+        case response.Message.OFFLINE:
+            if not (state.error_message or state.disconnect_message or state.shutdown_message):
+                status.refresh()
+        case response.Message.DISCONNECT:
+            status.refresh()
+        case response.Message.OK:
+            messages.refresh()
+        case response.Message.ERROR:
+            status.refresh()
+        case response.Message.SERVER_MESSAGE:
+            homes.refresh()
+            messages.refresh()
+            if not (state.error_message or state.disconnect_message or state.shutdown_message):
+                status.refresh()
+        case response.Message.SERVER_SHUTDOWN:
+            status.refresh()
         # channel messages
-        case ResponseType.CHANNEL_CREATE:
-            print("DEBUG: received channel create response. channel:", response.get('name'), ". description:", response.get('description'))
-        case ResponseType.CHANNEL_LIST:
-            print("DEBUG: received channel list response")
-        case ResponseType.CHANNEL_INFO:
-            print("DEBUG: received channel info response")
-        case ResponseType.CHANNEL_JOIN:
-            print("DEBUG: received channel join response")
-        case ResponseType.CHANNEL_LEAVE:
-            print("DEBUG: received channel leave response")
-        case ResponseType.CHANNEL_MESSAGE:
-            print("DEBUG: received channel message response")
+        case response.Message.CHANNEL_CREATE:
+            channels.refresh()
+            chat.refresh()
+        case response.Message.CHANNEL_LIST:
+            channels.refresh()
+        case response.Message.CHANNEL_INFO:
+            channel.refresh()
+        case response.Message.CHANNEL_JOIN:
+            channel.refresh()
+            channels.refresh()
+        case response.Message.CHANNEL_LEAVE:
+            channels.refresh()
+            chat.refresh()
+        case response.Message.CHANNEL_MESSAGE:
+            channels.refresh()
+            messages.refresh()
+            if not (state.error_message or state.disconnect_message or state.shutdown_message):
+                status.refresh()
         # user messages
-        case ResponseType.SET_USERNAME:
-            print("DEBUG: received set username response")
-        case ResponseType.USER_LIST:
-            print("DEBUG: recieved user list response")
-        case ResponseType.USER_MESSAGE:
-            print("DEBUG: received user message response")
-        case ResponseType.WHOAMI:
-            print("DEBUG: received whoami response")
-        case ResponseType.WHOIS:
-            print("DEBUG: received whois response")
+        case response.Message.SET_USERNAME:
+            if not (state.error_message or state.disconnect_message or state.shutdown_message):
+                status.refresh()
+            header_buttons.refresh()
+            chat.refresh()
+        case response.Message.USER_LIST:
+            users.refresh()
+        case response.Message.USER_MESSAGE:
+            users.refresh()
+            messages.refresh()
+            if not (state.error_message or state.disconnect_message or state.shutdown_message):
+                status.refresh()
+        case response.Message.WHOAMI:
+            if not (state.error_message or state.disconnect_message or state.shutdown_message):
+                status.refresh()
+        case response.Message.WHOIS:
+            user.refresh()
+        case response.Message.UPDATE_REQUESTS:
+            if not (state.error_message or state.disconnect_message or state.shutdown_message):
+                status.refresh()
         case _:
-            print("DEBUG: received invalid response_type")
+            print("Error: unknown web UI refresh request.")
 
+def dialog_message(heading: str, message: str) -> None:
+    with ui.dialog(value=True) as dialog:
+        def close_dialog() -> None:
+            state.error_message = None
+            if state.disconnect_message is not None:
+                state.disconnect_message = None
+                ui.navigate.to(connect_page)
+            if state.shutdown_message is not None:
+                state.shutdown_message = None
+                ui.navigate.to(connect_page)
+            ui.navigate.reload()
+        dialog.clear()
+        dialog.on('hide', close_dialog)
+        with ui.card():
+            ui.markdown(content="#### " + heading)
+            ui.label(text=message)
+            ui.button(text="OK", icon='check', on_click=dialog.close)
+        dialog.open()
 
-async def response_listener() -> None:
-    loop = asyncio.get_running_loop()
+def listener() -> None:
     while True:
         try:
-            response, address = await loop.sock_recvfrom(State.sock, 4096)
-            response = msgpack.unpackb(response)
-            print("DEBUG: calling response_handler() with received response:", response)
-            await response_handler(response)
-        except Exception:
-            print("DEBUG: exception in listener")
-            await asyncio.sleep(1)
+            if not state.handshake_busy:
+                message = transport.await_response()
+                update = response.handle_response(message=message)
+                refresh(update)
+        except:
+            time.sleep(1)
 
-async def keepalive() -> None:
-    while State.session is not None:
+def keepalive() -> None:
+    while True:
         try:
-            request: dict = {'request_type': RequestType.PING,
-                             'session': State.session,
-                             'request_handle': get_request_handle()}
-            await send_request(request=request)
-            await asyncio.sleep(20)
-            if not State.keepalive:
-                print("DEBUG: keepalive is false for too long")
-            State.keepalive = False
-        except Exception:
-            print("DEBUG: exception in keepalive")
-            await asyncio.sleep(1)
+            if state.session is not None:
+                request.ping(state.session)
+                time.sleep(20)
+                if not state.keepalive_received:
+                    state.online = False
+                    refresh(response.Refresh.OFFLINE)
+                state.keepalive_received = False
+        except:
+            time.sleep(1)
 
-async def send_request(request: dict) -> None:
-    print("DEBUG: appending", request)
-    State.pending_requests.append(request)
-    request = msgpack.packb(request)
-    loop = asyncio.get_running_loop()
-    print("DEBUG: sending request")
-    await loop.sock_sendall(State.sock, request)
-    print("DEBUG: sent request.")
+def request_tracker() -> None:
+    while True:
+        try:
+            state.prune_requests()
+            if not (state.error_message or state.disconnect_message or state.shutdown_message):
+                status.refresh()
+            time.sleep(1)
+        except:
+            time.sleep(1)
 
-async def user_input() -> None:
-#    loop = asyncio.get_running_loop()
-#    while True:
-#        message = await asyncio.to_thread(input, "Message")
+@ui.page(path='/connect')
+def connect_page() -> None:
+    ui.colors(primary='#871014')
+    with ui.card():
+        port_changed: bool = False
+        def port_changed_func() -> None:
+            global port_changed
+            port_changed = True
+        def encryption_toggled() -> None:
+            if encryption_switch.value and not port_changed:
+                server_port.value = 51820
+            elif not encryption_switch.value and not port_changed:
+                server_port.value = 51825
+        ui.markdown(content="""
+                    ## **Welcome to WireYapp**
+                    #### Let's get connected.
+                    """)
 
-    await asyncio.sleep(3)
+        def validate_address(value) -> None:
+            if len(value) < 1:
+                return "Server address required"
+            else:
+                return None
 
-    request: dict = {'request_type': RequestType.CONNECT,
-                     'request_handle': get_request_handle()}
-    await send_request(request=request)
+        def validate_port(value) -> None:
+            if value > 65535 or value < 0:
+                return "Server port invalid"
+            else:
+                return None
 
-    await asyncio.sleep(3)
+        def validate_wireguard(value) -> None:
+            if len(value) != 44:
+                return "Must be 44-character base64 encoded WireGuard key"
+            else:
+                return None
 
-    request: dict = {'request_type': RequestType.CHANNEL_LIST,
-                     'session': State.session,
-                     'request_handle': get_request_handle()}
-    await send_request(request=request)
+        server_address = ui.input(label="Server address", placeholder="chat.example.org", value="csc4026z.link", validation=validate_address)
+        server_port = ui.number(label="Port", placeholder=51820, value=51820, min=0, max=65535, precision=0, on_change=port_changed_func, validation=validate_port)
+        encryption_switch = ui.switch(text="Use WireGuard Encryption", on_change=encryption_toggled, value=True)
+        wireguard_public_key = ui.input(label="WireGuard Public Key (Server)", placeholder="ZixewENi85M3vxEUIu0TC5/nrzuUsHAT4ZTdhc8BC0M=", value="ZixewENi85M3vxEUIu0TC5/nrzuUsHAT4ZTdhc8BC0M=", validation=validate_wireguard).bind_visibility_from(target_object=encryption_switch, target_name='value')
+        wireguard_private_key = ui.input(label="WireGuard Private Key (User)", validation=validate_wireguard).bind_visibility_from(target_object=encryption_switch, target_name='value')
+        def connect() -> None:
+            ui.spinner()
+            ui.label(text="Connecting...")
+            state.server_address = server_address.value
+            state.server_port = server_port.value
+            if encryption_switch.value:
+                state.wireguard_public_key = wireguard_public_key.value
+                state.wireguard_private_key = wireguard_private_key.value
+                transport.handshake()
+            else:
+                state.sock.connect((state.server_address, state.server_port))
+                state.handshake_busy = False
+            request.connect()
+            while state.session is None:
+                time.sleep(1)
+            ui.navigate.to(index_page)
 
-    await asyncio.sleep(3)
+        connect_button = ui.button(text="Connect", on_click=connect, icon='login')
 
-    request: dict = {'request_type': RequestType.USER_LIST,
-                     'session': State.session,
-                     'request_handle': get_request_handle()}
-    await send_request(request=request)
+def notify() -> None:
+    ui.notify(message=state.notification, position='top-right', close_button=True, type='info')
 
-    await asyncio.sleep(3)
+@ui.refreshable
+def chat() -> None:
+    if (not state.got_first_lists) and (state.session is not None):
+        state.got_first_lists = True
+        request.channel_list(session=state.session, offset=None)
+        request.user_list(session=state.session, channel=None, offset=None)
+    if state.current_user is not None:
+        user()
+    elif state.current_channel is not None:
+        channel()
+    else:
+        home()
 
-    request: dict = {'request_type': RequestType.WHOAMI,
-                     'session': State.session,
-                     'request_handle': get_request_handle()}
-    await send_request(request=request)
+@ui.refreshable
+def home() -> None:
+    ui.markdown(content="## Server messages")
+    ui.label(text="The server may broadcast messages periodically.")
+    ui.separator()
+    messages(msgs=state.server_messages)
 
-    await asyncio.sleep(3)
+@ui.refreshable
+def channel() -> None:
+    channel_description, channel_members = state.get_channel_info(state.current_channel)
+    with ui.row():
+        ui.markdown(content="### " + state.current_channel.get('channel'))
+        def refresh_channel_info() -> None:
+            request.channel_info(session=state.session, channel=state.current_channel.get('channel'))
+            ui.spinner()
+        refresh_button = ui.button(text="Refresh Info", icon='refresh', on_click=refresh_channel_info)
+        if state.current_channel in state.joined_channels:
+            def leave_channel() -> None:
+                request.channel_leave(session=state.session, channel=state.current_channel.get('channel'))
+                ui.spinner()
+            leave_button = ui.button(text="Leave Channel", icon='logout', on_click=leave_channel)
+    if channel_description is not None:
+        if len(channel_description) > 0:
+            ui.label(text=str(channel_description))
+    channel_members_formatted:str = ""
+    for member in channel_members:
+        if len(channel_members_formatted) > 0:
+            channel_members_formatted += ", "
+        channel_members_formatted += member
+    ui.label(text="Members: " + channel_members_formatted)
+    ui.separator()
+    if state.current_channel in state.joined_channels:
+        messages(state.current_channel.get('messages'))
+    else:
+        ui.markdown(content="You aren't joined to this channel.")
+        def join_channel() -> None:
+            request.channel_join(session=state.session, channel=state.current_channel.get('channel'))
+            ui.spinner()
+        join_button = ui.button(text="Join Channel", icon='login', on_click=join_channel)
 
-    request: dict = {'request_type': RequestType.DISCONNECT,
-                     'session': State.session,
-                     'request_handle': get_request_handle()}
-    await send_request(request=request)
+@ui.refreshable
+def user() -> None:
+    status, channels, transport, wireguard_public_key = state.get_user_info(state.current_user)
+    with ui.row():
+        ui.markdown(content="## " + state.current_user.get('username'))
+        with ui.card():
+            ui.label(text="Status: " + str(status))
+        with ui.card():
+            ui.label(text="Transport: " + str(transport))
+        def refresh_user_info() -> None:
+            request.whois(session=state.session, username=state.current_user.get('username'))
+            ui.spinner()
+        refresh_button = ui.button(text="Refresh Info", icon='refresh', on_click=refresh_user_info)
+        if wireguard_public_key is not None:
+            if len(wireguard_public_key) > 0:
+                ui.label(text="WireGuard Public Key: " + str(wireguard_public_key))
+    channels_formatted:str = ""
+    for channel in channels:
+        if len(channels_formatted) > 0:
+            channels_formatted += ", "
+        channels_formatted += channel
+    ui.label(text="Channels: " + channels_formatted)
+    ui.separator()
+    messages(state.current_user.get('messages'))
 
-    await asyncio.sleep(10)
+@ui.refreshable
+def messages(msgs: list[dict]) -> None:
+    with ui.column().classes('w-full max-w-2xl mx-auto items-stretch'):
+        for msg in msgs:
+            sent: bool = False
+            if msg.get('username') == state.username:
+                sent = True
+            ui.chat_message(text=msg.get('message'), name=msg.get('username'), stamp=msg.get('timestamp'), sent=sent)
+        ui.run_javascript('window.scrollTo(0, document.body.scrollHeight)')
 
-async def main():
-    print("Welcome to WireYap!")
-    server_address: str = 'csc4026z.link'
-    server_port: int = 51825
-    State.sock = socket.socket(family=socket.AF_INET, type=socket.SOCK_DGRAM)
-    State.sock.setblocking(False)
-    State.sock.connect((server_address, server_port))
+@ui.refreshable
+def status() -> None:
+    if state.error_message is not None:
+        dialog_message(heading="Error", message=state.error_message)
+    if state.notification is not None:
+        notify()
+        state.notification = None
+    if state.disconnect_message is not None:
+        dialog_message(heading="Disconnected", message=state.disconnect_message)
+    if state.shutdown_message is not None:
+        dialog_message(heading="Server shut down", message=state.shutdown_message)
+    ui.label(text="Username: " + str(state.username))
+    online_status: str = "Offline"
+    online_status_icon: str = 'cloud_off'
+    if state.online:
+        online_status = "Online"
+        online_status_icon = 'cloud'
+    ui.label(text=online_status)
+    ui.icon(name=online_status_icon)
+    encryption_status: str = "Unencrypted"
+    encryption_status_icon: str = 'no_encryption'
+    if (state.wireguard_public_key is not None) and (state.wireguard_private_key is not None):
+        encryption_status = "Encrypted"
+        encryption_status_icon = 'lock'
+    ui.label(text=encryption_status)
+    ui.icon(name=encryption_status_icon)
+    ui.label(text="Remaining requests: " + str(30 - state.get_request_count()))
 
-    await asyncio.gather(response_listener(), keepalive(), user_input())
+@ui.refreshable
+def homes() -> None:
+        with ui.list().props('bordered'):
+            ui.item_label("Home").props('header').classes('text-bold')
+            ui.separator()
 
-if __name__ == "__main__":
-    asyncio.run(main=main())
+            def select_home() -> None:
+                state.current_channel = None
+                state.current_user = None
+                state.server_message_unread_count = 0
+                channels.refresh()
+                users.refresh()
+                homes.refresh()
+                chat.refresh()
+
+            item = ui.item(on_click=select_home)
+            if state.current_channel is None and state.current_user is None:
+                item.set_enabled(False)
+                state.server_message_unread_count = 0
+            with item:
+                with ui.item_section().props('avatar'):
+                    ui.icon('storage')
+                with ui.item_section():
+                    ui.item_label(text="Server messages")
+                with ui.item_section().props('side'):
+                    if state.server_message_unread_count > 0:
+                        ui.badge(state.server_message_unread_count)
+
+@ui.refreshable
+def channels() -> None:
+        with ui.list().props('bordered'):
+            with ui.item_label("Channels").props('header').classes('text-bold'):
+                def create_channel_dialog() -> None:
+                    def create_channel() -> None:
+                        request.channel_create(session=state.session, channel=channel_name.value, description=channel_description.value)
+                        ui.spinner()
+                    dialog = ui.dialog(value=True)
+                    with ui.dialog(value=True) as dialog:
+                        dialog.clear()
+                        with ui.card():
+                            ui.markdown(content="#### Create Channel")
+                            channel_name = ui.input(label="Name")
+                            channel_description = ui.input(label="Description")
+                            ui.button(text="Create Channel", icon='add', on_click=create_channel)
+                        dialog.open()
+                ui.button(text="Create", icon='add', on_click=create_channel_dialog).props('dense')
+                def get_channel_list() -> None:
+                    request.channel_list(session=state.session, offset=None)
+                    channels.refresh()
+                ui.button(icon='refresh', on_click=get_channel_list).props('dense')
+                if state.getting_channel_list:
+                    ui.spinner()
+            ui.separator()
+            for channel in state.channels:
+                def select_channel(c=channel) -> None:
+                    state.current_channel = c
+                    state.current_user = None
+                    state.current_channel['unread'] = 0
+                    request.channel_info(session=state.session, channel=state.current_channel.get('channel'))
+
+                    channels.refresh()
+                    users.refresh()
+                    homes.refresh()
+                    chat.refresh()
+
+                item = ui.item(on_click=select_channel)
+                if state.current_channel == channel:
+                    item.set_enabled(False)
+                    channel['unread'] = 0
+                with item:
+                    with ui.item_section().props('avatar'):
+                        ui.icon('tag')
+                    with ui.item_section():
+                        ui.item_label(channel.get('channel'))
+                    with ui.item_section().props('side'):
+                        if channel.get('unread') > 0:
+                            ui.badge(channel.get('unread'))
+                        if channel in state.joined_channels:
+                            ui.item_label("Joined")
+            if state.more_channels_available:
+                ui.button(text="Load more...", icon='arrow_drop_down', on_click=lambda: request.channel_list(session=state.session, channel=None, offset=state.channel_list_offset)).props('dense')
+
+@ui.refreshable
+def users() -> None:
+        with ui.list().props('bordered'):
+            with ui.item_label("Users").props('header').classes('text-bold'):
+                def get_user_list() -> None:
+                    request.user_list(session=state.session, channel=None, offset=None)
+                    users.refresh()
+                ui.button(icon='refresh', on_click=get_user_list).props('dense')
+                if state.getting_user_list:
+                    ui.spinner()
+            ui.separator()
+            for user in state.users:
+                def select_user(u=user) -> None:
+                    state.current_channel = None
+                    state.current_user = u
+                    state.current_user['unread'] = 0
+                    request.whois(session=state.session, username=state.current_user.get('username'))
+
+                    users.refresh()
+                    channels.refresh()
+                    homes.refresh()
+                    chat.refresh()
+
+                item = ui.item(on_click=select_user)
+                if state.current_user == user:
+                    item.set_enabled(False)
+                    user['unread'] = 0
+                with item:
+                    with ui.item_section().props('avatar'):
+                        ui.icon('person')
+                    with ui.item_section():
+                        ui.item_label(user.get('username'))
+                    with ui.item_section().props('side'):
+                        if user.get('unread') > 0:
+                            ui.badge(user.get('unread'))
+            if state.more_users_available:
+                ui.button(text="Load more...", icon='arrow_drop_down', on_click=lambda: request.user_list(session=state.session, channel=None, offset=state.user_list_offset)).props('dense')
+
+def header() -> None:
+    with ui.header():
+        ui.image(source='logo.png').classes(add='w-8')
+        ui.markdown(content="**WireYapp**")
+        status()
+        header_buttons()
+
+@ui.refreshable
+def header_buttons() -> None:
+        def change_username_dialog() -> None:
+            def change_username() -> None:
+                request.set_username(session=state.session, username=username.value)
+                ui.spinner()
+            dialog = ui.dialog(value=True)
+            with ui.dialog(value=True) as dialog:
+                dialog.clear()
+                with ui.card():
+                    ui.markdown(content="#### Change Username")
+                    username = ui.input(label="New username")
+                    change_username_button = ui.button(text="Change Username", icon='manage_accounts', on_click=change_username)
+                dialog.open()
+        ui.button(text="Change Username", icon='manage_accounts', on_click=change_username_dialog)
+        ui.button(text="Disconnect", icon='logout', on_click=lambda: request.disconnect(state.session))
+
+def message_input() -> None:
+    def send_message() -> None:
+        if (len(text.value) > 0) and (len(text.value) <= 500):
+            if state.current_channel is not None:
+                request.channel_message(session=state.session, channel=state.current_channel.get('channel'), msg=text.value)
+            elif state.current_user is not None:
+                request.user_message(session=state.session, to_username=state.current_user.get('username'), msg=text.value)
+        text.value = ''
+    text = ui.input(label="Message", validation=lambda value: "Message exceeds 500 character limit" if len(value) > 500 else None).props('rounded outlined input-class=mx-3').classes('flex-grow').on('keydown.enter', send_message)
+    with text:
+        ui.button(icon='send', on_click=send_message).props('rounded')
+
+def drawer() -> None:
+    with ui.left_drawer(bottom_corner=True).props('behavior=desktop'):
+        homes()
+        channels()
+        users()
+
+def footer() -> None:
+    with ui.footer():
+        message_input()
+
+@ui.page(path='/')
+def index_page() -> None:
+    ui.colors(primary='#871014')
+    if state.session is None:
+        ui.navigate.to(connect_page)
+    header()
+    drawer()
+    footer()
+    chat()
+
+def start_threads() -> None:
+    listener_thread = threading.Thread(target=listener, daemon=True)
+    keepalive_thread = threading.Thread(target=keepalive, daemon=True)
+    request_tracker_thread = threading.Thread(target=request_tracker, daemon=True)
+
+    listener_thread.start()
+    keepalive_thread.start()
+    request_tracker_thread.start()
+
+def main() -> None:
+    app.on_startup(handler=start_threads)
+    ui.run(title="WireYapp", favicon='logo.png', dark=None, port=8080)
+
+if __name__ in {"__main__", "__mp_main__"}:
+    main()
