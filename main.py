@@ -420,7 +420,7 @@ def channels() -> None:
                         if channel in state.joined_channels:
                             ui.item_label("Joined")
             if state.more_channels_available:
-                ui.button(text="Load more...", icon='arrow_drop_down', on_click=lambda: request.channel_list(session=state.session, channel=None, offset=state.channel_list_offset)).props('dense')
+                ui.button(text="Load more...", icon='arrow_drop_down', on_click=lambda: request.channel_list(session=state.session, offset=state.channel_list_offset)).props('dense')
 
 # show list of users
 @ui.refreshable
