@@ -5,7 +5,7 @@ venv/: requirements.txt
 	venv/bin/pip install -r requirements.txt
 
 run: venv/
-	venv/bin/python3 main.py
+	venv/bin/python3 src/main.py
 
 clean:
 	rm -rf venv/
