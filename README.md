@@ -10,7 +10,7 @@ WireYapp is a chat application that partially implements the WireGuard protocol 
 - msgpack
 
 ## Getting Started
-Run `make run`.
+Run `make`, then `make run`.
 
 ## Group Members
 Unays Bhad
