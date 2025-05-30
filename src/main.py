@@ -7,19 +7,32 @@ import transport
 import request
 import response
 
+
 # this function decides which parts of the UI to refresh based on what messages we receive
 def refresh(what: response.Message) -> None:
     match what:
         # session messages
         case response.Message.CONNECT:
-            if not (state.error_message or state.disconnect_message or state.shutdown_message):
+            if not (
+                state.error_message
+                or state.disconnect_message
+                or state.shutdown_message
+            ):
                 status.refresh()
             chat.refresh()
         case response.Message.ONLINE:
-            if not (state.error_message or state.disconnect_message or state.shutdown_message):
+            if not (
+                state.error_message
+                or state.disconnect_message
+                or state.shutdown_message
+            ):
                 status.refresh()
         case response.Message.OFFLINE:
-            if not (state.error_message or state.disconnect_message or state.shutdown_message):
+            if not (
+                state.error_message
+                or state.disconnect_message
+                or state.shutdown_message
+            ):
                 status.refresh()
         case response.Message.DISCONNECT:
             status.refresh()
@@ -30,7 +43,11 @@ def refresh(what: response.Message) -> None:
         case response.Message.SERVER_MESSAGE:
             homes.refresh()
             messages.refresh()
-            if not (state.error_message or state.disconnect_message or state.shutdown_message):
+            if not (
+                state.error_message
+                or state.disconnect_message
+                or state.shutdown_message
+            ):
                 status.refresh()
         case response.Message.SERVER_SHUTDOWN:
             status.refresh()
@@ -51,11 +68,19 @@ def refresh(what: response.Message) -> None:
         case response.Message.CHANNEL_MESSAGE:
             channels.refresh()
             messages.refresh()
-            if not (state.error_message or state.disconnect_message or state.shutdown_message):
+            if not (
+                state.error_message
+                or state.disconnect_message
+                or state.shutdown_message
+            ):
                 status.refresh()
         # user messages
         case response.Message.SET_USERNAME:
-            if not (state.error_message or state.disconnect_message or state.shutdown_message):
+            if not (
+                state.error_message
+                or state.disconnect_message
+                or state.shutdown_message
+            ):
                 status.refresh()
             header_buttons.refresh()
             chat.refresh()
@@ -64,22 +89,36 @@ def refresh(what: response.Message) -> None:
         case response.Message.USER_MESSAGE:
             users.refresh()
             messages.refresh()
-            if not (state.error_message or state.disconnect_message or state.shutdown_message):
+            if not (
+                state.error_message
+                or state.disconnect_message
+                or state.shutdown_message
+            ):
                 status.refresh()
         case response.Message.WHOAMI:
-            if not (state.error_message or state.disconnect_message or state.shutdown_message):
+            if not (
+                state.error_message
+                or state.disconnect_message
+                or state.shutdown_message
+            ):
                 status.refresh()
         case response.Message.WHOIS:
             user.refresh()
         case response.Message.UPDATE_REQUESTS:
-            if not (state.error_message or state.disconnect_message or state.shutdown_message):
+            if not (
+                state.error_message
+                or state.disconnect_message
+                or state.shutdown_message
+            ):
                 status.refresh()
         case _:
             print("Error: unknown web UI refresh request.")
 
+
 # dialog message that is reused/shared for errors and information
 def dialog_message(heading: str, message: str) -> None:
     with ui.dialog(value=True) as dialog:
+
         def close_dialog() -> None:
             state.error_message = None
             if state.disconnect_message is not None:
@@ -89,13 +128,15 @@ def dialog_message(heading: str, message: str) -> None:
                 state.shutdown_message = None
                 ui.navigate.to(connect_page)
             ui.navigate.reload()
+
         dialog.clear()
-        dialog.on('hide', close_dialog)
+        dialog.on("hide", close_dialog)
         with ui.card():
             ui.markdown(content="#### " + heading)
             ui.label(text=message)
-            ui.button(text="OK", icon='check', on_click=dialog.close)
+            ui.button(text="OK", icon="check", on_click=dialog.close)
         dialog.open()
+
 
 # listener thread - listens for new messages, calls response to handle them
 def listener() -> None:
@@ -104,9 +145,10 @@ def listener() -> None:
             if not state.handshake_busy:
                 message = transport.await_response()
                 update = response.handle_response(message=message)
-                refresh(update) # call refresh to update UI based on response
+                refresh(update)  # call refresh to update UI based on response
         except:
             time.sleep(1)
+
 
 # keepalive thread, periodically (20 secs) sends keepalives
 def keepalive() -> None:
@@ -123,36 +165,47 @@ def keepalive() -> None:
         except:
             time.sleep(1)
 
+
 # thread to maintain/prune the rolling request tracker and update UI to show it (60 sec window)
 def request_tracker() -> None:
     while True:
         try:
             state.prune_requests()
-            if not (state.error_message or state.disconnect_message or state.shutdown_message):
+            if not (
+                state.error_message
+                or state.disconnect_message
+                or state.shutdown_message
+            ):
                 status.refresh()
             time.sleep(1)
         except:
             time.sleep(1)
 
+
 # connect/login page
-@ui.page(path='/connect')
+@ui.page(path="/connect")
 def connect_page() -> None:
-    ui.colors(primary='#871014')
+    ui.colors(primary="#871014")
     # all elements live inside this card
     with ui.card():
         port_changed: bool = False
+
         def port_changed_func() -> None:
             global port_changed
             port_changed = True
+
         def encryption_toggled() -> None:
             if encryption_switch.value and not port_changed:
                 server_port.value = 51820
             elif not encryption_switch.value and not port_changed:
                 server_port.value = 51825
-        ui.markdown(content="""
+
+        ui.markdown(
+            content="""
                     ## **Welcome to WireYapp**
                     #### Let's get connected.
-                    """)
+                    """
+        )
 
         # validate input functions
         def validate_address(value) -> None:
@@ -173,11 +226,34 @@ def connect_page() -> None:
             else:
                 return None
 
-        server_address = ui.input(label="Server address", placeholder="chat.example.org", value="csc4026z.link", validation=validate_address)
-        server_port = ui.number(label="Port", placeholder=51820, value=51820, min=0, max=65535, precision=0, on_change=port_changed_func, validation=validate_port)
-        encryption_switch = ui.switch(text="Use WireGuard Encryption", on_change=encryption_toggled, value=True)
-        wireguard_public_key = ui.input(label="WireGuard Public Key (Server)", placeholder="ZixewENi85M3vxEUIu0TC5/nrzuUsHAT4ZTdhc8BC0M=", value="ZixewENi85M3vxEUIu0TC5/nrzuUsHAT4ZTdhc8BC0M=", validation=validate_wireguard).bind_visibility_from(target_object=encryption_switch, target_name='value')
-        wireguard_private_key = ui.input(label="WireGuard Private Key (User)", validation=validate_wireguard).bind_visibility_from(target_object=encryption_switch, target_name='value')
+        server_address = ui.input(
+            label="Server address",
+            placeholder="chat.example.org",
+            value="csc4026z.link",
+            validation=validate_address,
+        )
+        server_port = ui.number(
+            label="Port",
+            placeholder=51820,
+            value=51820,
+            min=0,
+            max=65535,
+            precision=0,
+            on_change=port_changed_func,
+            validation=validate_port,
+        )
+        encryption_switch = ui.switch(
+            text="Use WireGuard Encryption", on_change=encryption_toggled, value=True
+        )
+        wireguard_public_key = ui.input(
+            label="WireGuard Public Key (Server)",
+            placeholder="ZixewENi85M3vxEUIu0TC5/nrzuUsHAT4ZTdhc8BC0M=",
+            value="ZixewENi85M3vxEUIu0TC5/nrzuUsHAT4ZTdhc8BC0M=",
+            validation=validate_wireguard,
+        ).bind_visibility_from(target_object=encryption_switch, target_name="value")
+        wireguard_private_key = ui.input(
+            label="WireGuard Private Key (User)", validation=validate_wireguard
+        ).bind_visibility_from(target_object=encryption_switch, target_name="value")
 
         def connect() -> None:
             ui.spinner()
@@ -201,11 +277,19 @@ def connect_page() -> None:
             # we are connected, let's go to the main index page
             ui.navigate.to(index_page)
 
-        connect_button = ui.button(text="Connect", on_click=connect, icon='login')
+        connect_button = ui.button(text="Connect", on_click=connect, icon="login")
+
 
 # notify UI element for showing notifications of new messages
 def notify() -> None:
-    ui.notify(message=state.notification, position='top-right', close_button=True, type='info', color='orange-9')
+    ui.notify(
+        message=state.notification,
+        position="top-right",
+        close_button=True,
+        type="info",
+        color="orange-9",
+    )
+
 
 # decide how to assemble the chat interface
 @ui.refreshable
@@ -225,6 +309,7 @@ def chat() -> None:
         # we must have server messages selected
         home()
 
+
 # server messages "home" chat
 @ui.refreshable
 def home() -> None:
@@ -233,27 +318,40 @@ def home() -> None:
     ui.separator()
     messages(msgs=state.server_messages)
 
+
 # channel chat
 @ui.refreshable
 def channel() -> None:
     channel_description, channel_members = state.get_channel_info(state.current_channel)
     # heading information about channel
     with ui.row():
-        ui.markdown(content="### " + state.current_channel.get('channel'))
+        ui.markdown(content="### " + state.current_channel.get("channel"))
+
         def refresh_channel_info() -> None:
-            request.channel_info(session=state.session, channel=state.current_channel.get('channel'))
+            request.channel_info(
+                session=state.session, channel=state.current_channel.get("channel")
+            )
             ui.spinner()
-        with ui.row().classes('w-full justify-start'):
-            refresh_button = ui.button(text="Refresh Info", icon='refresh', on_click=refresh_channel_info)
+
+        with ui.row().classes("w-full justify-start"):
+            refresh_button = ui.button(
+                text="Refresh Info", icon="refresh", on_click=refresh_channel_info
+            )
         if state.current_channel in state.joined_channels:
+
             def leave_channel() -> None:
-                request.channel_leave(session=state.session, channel=state.current_channel.get('channel'))
+                request.channel_leave(
+                    session=state.session, channel=state.current_channel.get("channel")
+                )
                 ui.spinner()
-            leave_button = ui.button(text="Leave Channel", icon='logout', on_click=leave_channel)
+
+            leave_button = ui.button(
+                text="Leave Channel", icon="logout", on_click=leave_channel
+            )
     if channel_description is not None:
         if len(channel_description) > 0:
             ui.label(text=str(channel_description))
-    channel_members_formatted:str = ""
+    channel_members_formatted: str = ""
     for member in channel_members:
         if len(channel_members_formatted) > 0:
             channel_members_formatted += ", "
@@ -261,54 +359,76 @@ def channel() -> None:
     ui.label(text="Members: " + channel_members_formatted)
     ui.separator()
     if state.current_channel in state.joined_channels:
-        messages(state.current_channel.get('messages'))
+        messages(state.current_channel.get("messages"))
     else:
         # must join first before seeing messages
         ui.markdown(content="You aren't joined to this channel.")
+
         def join_channel() -> None:
-            request.channel_join(session=state.session, channel=state.current_channel.get('channel'))
+            request.channel_join(
+                session=state.session, channel=state.current_channel.get("channel")
+            )
             ui.spinner()
-        join_button = ui.button(text="Join Channel", icon='login', on_click=join_channel)
+
+        join_button = ui.button(
+            text="Join Channel", icon="login", on_click=join_channel
+        )
+
 
 # user chat
 @ui.refreshable
 def user() -> None:
-    status, channels, transport, wireguard_public_key = state.get_user_info(state.current_user)
+    status, channels, transport, wireguard_public_key = state.get_user_info(
+        state.current_user
+    )
     with ui.row():
         # heading of user chat
-        ui.markdown(content="## " + state.current_user.get('username'))
+        ui.markdown(content="## " + state.current_user.get("username"))
         with ui.card():
             ui.label(text="Status: " + str(status))
         with ui.card():
             ui.label(text="Transport: " + str(transport))
+
         def refresh_user_info() -> None:
-            request.whois(session=state.session, username=state.current_user.get('username'))
+            request.whois(
+                session=state.session, username=state.current_user.get("username")
+            )
             ui.spinner()
-        with ui.row().classes('w-full justify-start'):
-            refresh_button = ui.button(text="Refresh Info", icon='refresh', on_click=refresh_user_info)
+
+        with ui.row().classes("w-full justify-start"):
+            refresh_button = ui.button(
+                text="Refresh Info", icon="refresh", on_click=refresh_user_info
+            )
         if wireguard_public_key is not None:
             if len(wireguard_public_key) > 0:
                 ui.label(text="WireGuard Public Key: " + str(wireguard_public_key))
-    channels_formatted:str = ""
+    channels_formatted: str = ""
     for channel in channels:
         if len(channels_formatted) > 0:
             channels_formatted += ", "
         channels_formatted += channel
     ui.label(text="Channels: " + channels_formatted)
     ui.separator()
-    messages(state.current_user.get('messages'))
+    messages(state.current_user.get("messages"))
+
 
 # render messages
 @ui.refreshable
 def messages(msgs: list[dict]) -> None:
-    with ui.column().classes('w-full max-w-2xl mx-auto items-stretch'):
+    with ui.column().classes("w-full max-w-2xl mx-auto items-stretch"):
         for msg in msgs:
             sent: bool = False
-            if msg.get('username') == state.username:
+            if msg.get("username") == state.username:
                 sent = True
-            ui.chat_message(text=msg.get('message'), name=msg.get('username'), stamp=msg.get('timestamp'), sent=sent).props('bg-color=red-1')
+            ui.chat_message(
+                text=msg.get("message"),
+                name=msg.get("username"),
+                stamp=msg.get("timestamp"),
+                sent=sent,
+            ).props("bg-color=red-1")
         # auto scroll to latest message (bottom)
-        ui.run_javascript('window.scrollTo(0, document.body.scrollHeight)')
+        ui.run_javascript("window.scrollTo(0, document.body.scrollHeight)")
+
 
 # render status bar at top of screen in header
 @ui.refreshable
@@ -317,7 +437,7 @@ def status() -> None:
     if state.error_message is not None:
         dialog_message(heading="Error", message=state.error_message)
     if state.notification is not None:
-        notify() # we got a notification (new message)
+        notify()  # we got a notification (new message)
         state.notification = None
     if state.disconnect_message is not None:
         dialog_message(heading="Disconnected", message=state.disconnect_message)
@@ -325,203 +445,282 @@ def status() -> None:
         dialog_message(heading="Server shut down", message=state.shutdown_message)
     ui.label(text="Username: " + str(state.username))
     online_status: str = "Offline"
-    online_status_icon: str = 'cloud_off'
+    online_status_icon: str = "cloud_off"
     if state.online:
         online_status = "Online"
-        online_status_icon = 'cloud'
+        online_status_icon = "cloud"
     ui.label(text=online_status)
     ui.icon(name=online_status_icon)
     encryption_status: str = "Unencrypted"
-    encryption_status_icon: str = 'no_encryption'
-    if (state.wireguard_public_key is not None) and (state.wireguard_private_key is not None):
+    encryption_status_icon: str = "no_encryption"
+    if (state.wireguard_public_key is not None) and (
+        state.wireguard_private_key is not None
+    ):
         encryption_status = "Encrypted"
-        encryption_status_icon = 'lock'
+        encryption_status_icon = "lock"
     ui.label(text=encryption_status)
     ui.icon(name=encryption_status_icon)
     ui.label(text="Remaining requests: " + str(30 - state.get_request_count()))
 
+
 # show list of "homes" which is really just server messages
 @ui.refreshable
 def homes() -> None:
-        with ui.list().props('bordered').style('width: 340px;'):
-            ui.item_label("Home").props('header').classes('text-bold')
-            ui.separator()
+    with ui.list().props("bordered").style("width: 340px;"):
+        ui.item_label("Home").props("header").classes("text-bold")
+        ui.separator()
 
-            def select_home() -> None:
-                state.current_channel = None
+        def select_home() -> None:
+            state.current_channel = None
+            state.current_user = None
+            state.server_message_unread_count = 0
+            channels.refresh()
+            users.refresh()
+            homes.refresh()
+            chat.refresh()
+
+        item = ui.item(on_click=select_home)
+        if state.current_channel is None and state.current_user is None:
+            item.set_enabled(False)
+            state.server_message_unread_count = 0
+        with item:
+            with ui.item_section().props("avatar"):
+                ui.icon("storage")
+            with ui.item_section():
+                ui.item_label(text="Server messages")
+            with ui.item_section().props("side"):
+                if state.server_message_unread_count > 0:
+                    ui.badge(state.server_message_unread_count)
+
+
+# show list of channels
+@ui.refreshable
+def channels() -> None:
+    with ui.list().props("bordered").style("width: 340px;"):
+        with ui.item_label("Channels").props("header").classes("text-bold"):
+
+            def create_channel_dialog() -> None:
+                def create_channel() -> None:
+                    request.channel_create(
+                        session=state.session,
+                        channel=channel_name.value,
+                        description=channel_description.value,
+                    )
+                    ui.spinner()
+
+                dialog = ui.dialog(value=True)
+                with ui.dialog(value=True) as dialog:
+                    dialog.clear()
+                    with ui.card():
+                        ui.markdown(content="#### Create Channel")
+                        channel_name = ui.input(label="Name")
+                        channel_description = ui.input(label="Description")
+                        ui.button(
+                            text="Create Channel", icon="add", on_click=create_channel
+                        )
+                    dialog.open()
+
+            with ui.row().classes("w-full justify-end"):
+                ui.button(
+                    text="Create", icon="add", on_click=create_channel_dialog
+                ).props("dense")
+
+                def get_channel_list() -> None:
+                    request.channel_list(session=state.session, offset=None)
+                    channels.refresh()
+
+            if state.getting_channel_list:
+                ui.spinner()
+        ui.separator()
+        for channel in state.channels:
+
+            def select_channel(c=channel) -> None:
+                state.current_channel = c
                 state.current_user = None
-                state.server_message_unread_count = 0
+                state.current_channel["unread"] = 0
+                request.channel_info(
+                    session=state.session, channel=state.current_channel.get("channel")
+                )
+
                 channels.refresh()
                 users.refresh()
                 homes.refresh()
                 chat.refresh()
 
-            item = ui.item(on_click=select_home)
-            if state.current_channel is None and state.current_user is None:
+            item = ui.item(on_click=select_channel)
+            if state.current_channel == channel:
                 item.set_enabled(False)
-                state.server_message_unread_count = 0
+                channel["unread"] = 0
             with item:
-                with ui.item_section().props('avatar'):
-                    ui.icon('storage')
+                with ui.item_section().props("avatar"):
+                    ui.icon("tag")
                 with ui.item_section():
-                    ui.item_label(text="Server messages")
-                with ui.item_section().props('side'):
-                    if state.server_message_unread_count > 0:
-                        ui.badge(state.server_message_unread_count)
+                    ui.item_label(channel.get("channel"))
+                with ui.item_section().props("side"):
+                    if channel.get("unread") > 0:
+                        ui.badge(channel.get("unread"))
+                    if channel in state.joined_channels:
+                        ui.item_label("Joined")
+        if state.more_channels_available:
+            with ui.row().classes("w-full justify-center"):
+                ui.button(
+                    text="Load more...",
+                    icon="arrow_drop_down",
+                    on_click=lambda: request.channel_list(
+                        session=state.session, offset=state.channel_list_offset
+                    ),
+                ).props("dense")
 
-# show list of channels
-@ui.refreshable
-def channels() -> None:
-        with ui.list().props('bordered').style('width: 340px;'):
-            with ui.item_label("Channels").props('header').classes('text-bold'):
-                def create_channel_dialog() -> None:
-                    def create_channel() -> None:
-                        request.channel_create(session=state.session, channel=channel_name.value, description=channel_description.value)
-                        ui.spinner()
-                    dialog = ui.dialog(value=True)
-                    with ui.dialog(value=True) as dialog:
-                        dialog.clear()
-                        with ui.card():
-                            ui.markdown(content="#### Create Channel")
-                            channel_name = ui.input(label="Name")
-                            channel_description = ui.input(label="Description")
-                            ui.button(text="Create Channel", icon='add', on_click=create_channel)
-                        dialog.open()
-                with ui.row().classes('w-full justify-end'):
-                    ui.button(text="Create", icon='add', on_click=create_channel_dialog).props('dense')
-                    def get_channel_list() -> None:
-                        request.channel_list(session=state.session, offset=None)
-                        channels.refresh()
-                if state.getting_channel_list:
-                    ui.spinner()
-            ui.separator()
-            for channel in state.channels:
-                def select_channel(c=channel) -> None:
-                    state.current_channel = c
-                    state.current_user = None
-                    state.current_channel['unread'] = 0
-                    request.channel_info(session=state.session, channel=state.current_channel.get('channel'))
-
-                    channels.refresh()
-                    users.refresh()
-                    homes.refresh()
-                    chat.refresh()
-
-                item = ui.item(on_click=select_channel)
-                if state.current_channel == channel:
-                    item.set_enabled(False)
-                    channel['unread'] = 0
-                with item:
-                    with ui.item_section().props('avatar'):
-                        ui.icon('tag')
-                    with ui.item_section():
-                        ui.item_label(channel.get('channel'))
-                    with ui.item_section().props('side'):
-                        if channel.get('unread') > 0:
-                            ui.badge(channel.get('unread'))
-                        if channel in state.joined_channels:
-                            ui.item_label("Joined")
-            if state.more_channels_available:
-                with ui.row().classes('w-full justify-center'):
-                    ui.button(text="Load more...", icon='arrow_drop_down', on_click=lambda: request.channel_list(session=state.session, offset=state.channel_list_offset)).props('dense')
 
 # show list of users
 @ui.refreshable
 def users() -> None:
-        with ui.list().props('bordered').style('width: 340px;'):
-            with ui.item_label("Users").props('header').classes('text-bold'):
-                def get_user_list() -> None:
-                    request.user_list(session=state.session, channel=None, offset=None)
-                    users.refresh()
-                with ui.row().classes('w-full justify-end'):
-                    ui.button(icon='refresh', on_click=get_user_list).props('dense')
-                if state.getting_user_list:
-                    ui.spinner()
-            ui.separator()
-            for user in state.users:
-                def select_user(u=user) -> None:
-                    state.current_channel = None
-                    state.current_user = u
-                    state.current_user['unread'] = 0
-                    request.whois(session=state.session, username=state.current_user.get('username'))
+    with ui.list().props("bordered").style("width: 340px;"):
+        with ui.item_label("Users").props("header").classes("text-bold"):
 
-                    users.refresh()
-                    channels.refresh()
-                    homes.refresh()
-                    chat.refresh()
+            def get_user_list() -> None:
+                request.user_list(session=state.session, channel=None, offset=None)
+                users.refresh()
 
-                item = ui.item(on_click=select_user)
-                if state.current_user == user:
-                    item.set_enabled(False)
-                    user['unread'] = 0
-                with item:
-                    with ui.item_section().props('avatar'):
-                        ui.icon('person')
-                    with ui.item_section():
-                        ui.item_label(user.get('username'))
-                    with ui.item_section().props('side'):
-                        if user.get('unread') > 0:
-                            ui.badge(user.get('unread'))
-            if state.more_users_available:
-                with ui.row().classes('w-full justify-center'):
-                    ui.button(text="Load more...", icon='arrow_drop_down', on_click=lambda: request.user_list(session=state.session, channel=None, offset=state.user_list_offset)).props('dense')
+            with ui.row().classes("w-full justify-end"):
+                ui.button(icon="refresh", on_click=get_user_list).props("dense")
+            if state.getting_user_list:
+                ui.spinner()
+        ui.separator()
+        for user in state.users:
+
+            def select_user(u=user) -> None:
+                state.current_channel = None
+                state.current_user = u
+                state.current_user["unread"] = 0
+                request.whois(
+                    session=state.session, username=state.current_user.get("username")
+                )
+
+                users.refresh()
+                channels.refresh()
+                homes.refresh()
+                chat.refresh()
+
+            item = ui.item(on_click=select_user)
+            if state.current_user == user:
+                item.set_enabled(False)
+                user["unread"] = 0
+            with item:
+                with ui.item_section().props("avatar"):
+                    ui.icon("person")
+                with ui.item_section():
+                    ui.item_label(user.get("username"))
+                with ui.item_section().props("side"):
+                    if user.get("unread") > 0:
+                        ui.badge(user.get("unread"))
+        if state.more_users_available:
+            with ui.row().classes("w-full justify-center"):
+                ui.button(
+                    text="Load more...",
+                    icon="arrow_drop_down",
+                    on_click=lambda: request.user_list(
+                        session=state.session,
+                        channel=None,
+                        offset=state.user_list_offset,
+                    ),
+                ).props("dense")
+
 
 # header that contains logo, status, and header buttons
 def header() -> None:
-    with ui.header().classes('row items-center'):
-        ui.image(source='logo.png').classes(add='w-8')
+    with ui.header().classes("row items-center"):
+        ui.image(source="logo.png").classes(add="w-8")
         ui.markdown(content="**WireYapp**")
         status()
         header_buttons()
 
+
 # header buttons that go in header
 @ui.refreshable
 def header_buttons() -> None:
-        def change_username_dialog() -> None:
-            def change_username() -> None:
-                request.set_username(session=state.session, username=username.value)
-                ui.spinner()
-            dialog = ui.dialog(value=True)
-            with ui.dialog(value=True) as dialog:
-                dialog.clear()
-                with ui.card():
-                    ui.markdown(content="#### Change Username")
-                    username = ui.input(label="New username")
-                    change_username_button = ui.button(text="Change Username", icon='manage_accounts', on_click=change_username)
-                dialog.open()
-        with ui.row().classes('w-full justify-start'):
-            ui.button(text="Change Username", icon='manage_accounts', on_click=change_username_dialog)
-            ui.button(text="Disconnect", icon='logout', on_click=lambda: request.disconnect(state.session))
+    def change_username_dialog() -> None:
+        def change_username() -> None:
+            request.set_username(session=state.session, username=username.value)
+            ui.spinner()
+
+        dialog = ui.dialog(value=True)
+        with ui.dialog(value=True) as dialog:
+            dialog.clear()
+            with ui.card():
+                ui.markdown(content="#### Change Username")
+                username = ui.input(label="New username")
+                change_username_button = ui.button(
+                    text="Change Username",
+                    icon="manage_accounts",
+                    on_click=change_username,
+                )
+            dialog.open()
+
+    with ui.row().classes("w-full justify-start"):
+        ui.button(
+            text="Change Username",
+            icon="manage_accounts",
+            on_click=change_username_dialog,
+        )
+        ui.button(
+            text="Disconnect",
+            icon="logout",
+            on_click=lambda: request.disconnect(state.session),
+        )
+
 
 # message input field in fotter
 def message_input() -> None:
     def send_message() -> None:
         if (len(text.value) > 0) and (len(text.value) <= 500):
             if state.current_channel is not None:
-                request.channel_message(session=state.session, channel=state.current_channel.get('channel'), msg=text.value)
+                request.channel_message(
+                    session=state.session,
+                    channel=state.current_channel.get("channel"),
+                    msg=text.value,
+                )
             elif state.current_user is not None:
-                request.user_message(session=state.session, to_username=state.current_user.get('username'), msg=text.value)
-        text.value = ''
-    text = ui.input(label="Type here", validation=lambda value: "Message exceeds 500 character limit" if len(value) > 500 else None).props('rounded outlined input-class=mx-3 input-style="color: white"').classes('flex-grow').on('keydown.enter', send_message)
+                request.user_message(
+                    session=state.session,
+                    to_username=state.current_user.get("username"),
+                    msg=text.value,
+                )
+        text.value = ""
+
+    text = (
+        ui.input(
+            label="Type here",
+            validation=lambda value: (
+                "Message exceeds 500 character limit" if len(value) > 500 else None
+            ),
+        )
+        .props('rounded outlined input-class=mx-3 input-style="color: white"')
+        .classes("flex-grow")
+        .on("keydown.enter", send_message)
+    )
     with text:
-        ui.button(icon='send', on_click=send_message).props('rounded')
+        ui.button(icon="send", on_click=send_message).props("rounded")
+
 
 # left drawer filled with channel and user lists
 def drawer() -> None:
-    with ui.left_drawer(bottom_corner=True).props('behavior=desktop width=375'):
+    with ui.left_drawer(bottom_corner=True).props("behavior=desktop width=375"):
         homes()
         channels()
         users()
+
 
 # footer containing message input
 def footer() -> None:
     with ui.footer():
         message_input()
 
+
 # main index page which the chat interface is rendered to
-@ui.page(path='/')
+@ui.page(path="/")
 def index_page() -> None:
-    ui.colors(primary='#871014')
+    ui.colors(primary="#871014")
     if state.session is None:
         # we aren't connected yet - let's go connect first
         ui.navigate.to(connect_page)
@@ -529,6 +728,7 @@ def index_page() -> None:
     drawer()
     footer()
     chat()
+
 
 # start background threads on app launch
 def start_threads() -> None:
@@ -540,10 +740,12 @@ def start_threads() -> None:
     keepalive_thread.start()
     request_tracker_thread.start()
 
+
 # main function invoked on start
 def main() -> None:
     app.on_startup(handler=start_threads)
-    ui.run(title="WireYapp", favicon='logo.png', dark=None, port=8080)
+    ui.run(title="WireYapp", favicon="logo.png", dark=None, port=8080)
+
 
 # __mp_main__ is needed here for NiceGUI
 if __name__ in {"__main__", "__mp_main__"}:

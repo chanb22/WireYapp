@@ -1,33 +1,34 @@
 import state
 
+
 class Message:
-    __slots__ = () # read-only constants
+    __slots__ = ()  # read-only constants
 
     # strings
-    REQUEST_TYPE: str = 'request_type'
-    REQUEST_HANDLE: str = 'request_handle'
-    SESSION: str = 'session'
-    CHANNEL: str = 'channel'
-    CHANNELS: str = 'channels'
-    DESCRIPTION: str = 'description'
-    OFFSET: str = 'offset'
-    MESSAGE: str = 'message'
-    USERNAME: str = 'username'
-    TO_USERNAME: str = 'to_username'
-    NEXT_PAGE: str = 'next_page'
-    MEMBERS: str = 'members'
-    OLD_USERNAME: str = 'old_username'
-    NEW_USERNAME: str = 'new_username'
-    USERS: str = 'users'
-    FROM_USERNAME: str = 'from_username'
-    STATUS: str = 'status'
-    TRANSPORT: str = 'transport'
-    WIREGUARD_PUBLIC_KEY: str = 'wireguard_public_key'
-    ONLINE: str = 'online'
-    OFFLINE: str = 'offline'
-    UNKNOWN: str = 'unknown'
+    REQUEST_TYPE: str = "request_type"
+    REQUEST_HANDLE: str = "request_handle"
+    SESSION: str = "session"
+    CHANNEL: str = "channel"
+    CHANNELS: str = "channels"
+    DESCRIPTION: str = "description"
+    OFFSET: str = "offset"
+    MESSAGE: str = "message"
+    USERNAME: str = "username"
+    TO_USERNAME: str = "to_username"
+    NEXT_PAGE: str = "next_page"
+    MEMBERS: str = "members"
+    OLD_USERNAME: str = "old_username"
+    NEW_USERNAME: str = "new_username"
+    USERS: str = "users"
+    FROM_USERNAME: str = "from_username"
+    STATUS: str = "status"
+    TRANSPORT: str = "transport"
+    WIREGUARD_PUBLIC_KEY: str = "wireguard_public_key"
+    ONLINE: str = "online"
+    OFFLINE: str = "offline"
+    UNKNOWN: str = "unknown"
     UPDATE_REQUESTS: str
-    RESPONSE_HANDLE: str = 'response_handle'
+    RESPONSE_HANDLE: str = "response_handle"
 
     # session messages
     CONNECT: int = 22
@@ -53,9 +54,10 @@ class Message:
     WHOAMI: int = 32
     WHOIS: int = 31
 
+
 # decide what to do when we receive a response by checking the response_type and calling appropriate function
 def handle_response(message: dict) -> Message:
-    response_type: int | None = message.get('response_type')
+    response_type: int | None = message.get("response_type")
 
     match response_type:
         # session messages
@@ -101,6 +103,7 @@ def handle_response(message: dict) -> Message:
             print("Error: invalid message_type received.")
             return Message.UNKNOWN
 
+
 def connect(message: dict) -> Message:
     state.session = message.get(Message.SESSION)
     state.username = message.get(Message.USERNAME)
@@ -108,41 +111,51 @@ def connect(message: dict) -> Message:
     state.online = True
     return Message.CONNECT
 
+
 # used for keepalive
 def ping(message: dict) -> Message:
     state.keepalive_received = True
     state.online = True
     return Message.ONLINE
 
+
 def disconnect(message: dict) -> Message:
     state.disconnect_message = message.get(Message.MESSAGE)
     state.disconnect()
     return Message.DISCONNECT
+
 
 # usually received when a user message was successfully sent
 def ok(message: dict) -> Message:
     state.dequeue_message(response_handle=message.get(Message.RESPONSE_HANDLE))
     return Message.OK
 
+
 # the server didn't like a request
 def error(message: dict) -> Message:
-    state.error_message = message.get('error')
+    state.error_message = message.get("error")
     return Message.ERROR
+
 
 def server_message(message: dict) -> Message:
     state.add_server_message(message=message.get(Message.MESSAGE))
     state.notification = "Server: " + message.get(Message.MESSAGE)[:50]
     return Message.SERVER_MESSAGE
 
+
 def server_shutdown(message: dict) -> Message:
     state.shutdown_message = message.get(Message.MESSAGE)
     state.disconnect()
     return Message.SERVER_SHUTDOWN
 
+
 def channel_create(message: dict) -> Message:
-    state.add_channel(name=message.get(Message.CHANNEL), description=message.get(Message.DESCRIPTION))
+    state.add_channel(
+        name=message.get(Message.CHANNEL), description=message.get(Message.DESCRIPTION)
+    )
     state.join_channel(name=message.get(Message.CHANNEL), username=state.username)
     return Message.CHANNEL_CREATE
+
 
 # get pagable channel list
 def channel_list(message: dict) -> Message:
@@ -160,30 +173,57 @@ def channel_list(message: dict) -> Message:
     state.getting_channel_list = False
     return Message.CHANNEL_LIST
 
+
 def channel_info(message: dict) -> Message:
-    state.update_channel(name=message.get(Message.CHANNEL), description=message.get(Message.DESCRIPTION), members=message.get(Message.MEMBERS))
+    state.update_channel(
+        name=message.get(Message.CHANNEL),
+        description=message.get(Message.DESCRIPTION),
+        members=message.get(Message.MEMBERS),
+    )
     print(str(message))
     return Message.CHANNEL_INFO
 
+
 def channel_join(message: dict) -> Message:
-    state.join_channel(name=message.get(Message.CHANNEL), username=message.get(Message.USERNAME))
+    state.join_channel(
+        name=message.get(Message.CHANNEL), username=message.get(Message.USERNAME)
+    )
     return Message.CHANNEL_JOIN
 
+
 def channel_leave(message: dict) -> Message:
-    state.leave_channel(name=message.get(Message.CHANNEL), leaving_username=message.get(Message.USERNAME))
+    state.leave_channel(
+        name=message.get(Message.CHANNEL),
+        leaving_username=message.get(Message.USERNAME),
+    )
     return Message.CHANNEL_LEAVE
 
+
 def channel_message(message: dict) -> Message:
-    state.add_channel_message(name=message.get(Message.CHANNEL), message=message.get(Message.MESSAGE), message_username=message.get(Message.USERNAME))
+    state.add_channel_message(
+        name=message.get(Message.CHANNEL),
+        message=message.get(Message.MESSAGE),
+        message_username=message.get(Message.USERNAME),
+    )
     if message.get(Message.USERNAME) != state.username:
-        state.notification = message.get(Message.USERNAME) + " in " + message.get(Message.CHANNEL) + ": " + message.get(Message.MESSAGE)[:50]
+        state.notification = (
+            message.get(Message.USERNAME)
+            + " in "
+            + message.get(Message.CHANNEL)
+            + ": "
+            + message.get(Message.MESSAGE)[:50]
+        )
     return Message.CHANNEL_MESSAGE
 
+
 def set_username(message: dict) -> Message:
-    state.update_username(old=message.get(Message.OLD_USERNAME), new=message.get(Message.NEW_USERNAME))
+    state.update_username(
+        old=message.get(Message.OLD_USERNAME), new=message.get(Message.NEW_USERNAME)
+    )
     if message.get(Message.OLD_USERNAME) == state.username:
         state.username = message.get(Message.NEW_USERNAME)
     return Message.SET_USERNAME
+
 
 # get pagable user list
 def user_list(message: dict) -> Message:
@@ -197,14 +237,22 @@ def user_list(message: dict) -> Message:
     else:
         state.more_users_available = False
         state.user_list_offset = 0
-    state.update_user_list(state.user_list_new)    
+    state.update_user_list(state.user_list_new)
     state.getting_user_list = False
     return Message.USER_LIST
 
+
 def user_message(message: dict) -> Message:
-    state.add_user_message(message=message.get(Message.MESSAGE), username=message.get(Message.FROM_USERNAME), message_username=message.get(Message.FROM_USERNAME))
-    state.notification = message.get(Message.FROM_USERNAME) + ": " + message.get(Message.MESSAGE)[:50]
+    state.add_user_message(
+        message=message.get(Message.MESSAGE),
+        username=message.get(Message.FROM_USERNAME),
+        message_username=message.get(Message.FROM_USERNAME),
+    )
+    state.notification = (
+        message.get(Message.FROM_USERNAME) + ": " + message.get(Message.MESSAGE)[:50]
+    )
     return Message.USER_MESSAGE
+
 
 # if our username is different, we update our username
 def whoami(message: dict) -> Message:
@@ -213,6 +261,13 @@ def whoami(message: dict) -> Message:
         state.username = message.get(Message.USERNAME)
         return Message.WHOAMI
 
+
 def whois(message: dict) -> Message:
-    state.update_user(name=message.get(Message.USERNAME), status=message.get(Message.STATUS), channels=message.get(Message.CHANNELS), transport=message.get(Message.TRANSPORT), wireguard_public_key=message.get(Message.WIREGUARD_PUBLIC_KEY))
+    state.update_user(
+        name=message.get(Message.USERNAME),
+        status=message.get(Message.STATUS),
+        channels=message.get(Message.CHANNELS),
+        transport=message.get(Message.TRANSPORT),
+        wireguard_public_key=message.get(Message.WIREGUARD_PUBLIC_KEY),
+    )
     return Message.WHOIS
