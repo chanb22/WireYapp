@@ -271,11 +271,9 @@ def update_username(old: str, new: str) -> None:
     for user in users:
         if user.get("username") == old:
             user["username"] = new
-            for i in range(len(user["messages"])):
-                if user["messages"][i]["username"] == old:
-                    user["messages"][i]["username"] = new
-            break
-
+        for i in range(len(user["messages"])):
+            if user["messages"][i]["username"] == old:
+                user["messages"][i]["username"] = new
 
 # join a channel
 def join_channel(name: str, username: str) -> None:

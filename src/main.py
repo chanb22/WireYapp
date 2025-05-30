@@ -517,7 +517,7 @@ def status() -> None:
     ui.icon(name=encryption_status_icon)
 
     # show remaining requests
-    ui.label(text="Remaining requests: " + str(30 - state.get_request_count()))
+    ui.label(text="Remaining requests: " + str(100 - state.get_request_count()))
 
 
 # show list of "homes" which is really just server messages
