@@ -583,8 +583,9 @@ def channels() -> None:
                         )
                     dialog.open()
 
-            # create channel button
             with ui.row().classes("w-full justify-end"):
+
+                # create channel button
                 ui.button(
                     text="Create", icon="add", on_click=create_channel_dialog
                 ).props("dense")
@@ -592,6 +593,9 @@ def channels() -> None:
                 def get_channel_list() -> None:
                     request.channel_list(session=state.session, offset=None)
                     channels.refresh()
+
+                # refresh channels button
+                ui.button(icon="refresh", on_click=get_channel_list).props("dense")
 
             if state.getting_channel_list:
                 ui.spinner()
