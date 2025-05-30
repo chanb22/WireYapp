@@ -8,9 +8,10 @@ import request
 import response
 
 
-# this function decides which parts of the UI to refresh based on what messages we receive
+# Decides which parts of UI to refresh based on received msgs
 def refresh(what: response.Message) -> None:
     match what:
+
         # session messages
         case response.Message.CONNECT:
             if not (
@@ -51,6 +52,7 @@ def refresh(what: response.Message) -> None:
                 status.refresh()
         case response.Message.SERVER_SHUTDOWN:
             status.refresh()
+
         # channel messages
         case response.Message.CHANNEL_CREATE:
             channels.refresh()
@@ -74,6 +76,7 @@ def refresh(what: response.Message) -> None:
                 or state.shutdown_message
             ):
                 status.refresh()
+
         # user messages
         case response.Message.SET_USERNAME:
             if not (
@@ -111,24 +114,28 @@ def refresh(what: response.Message) -> None:
                 or state.shutdown_message
             ):
                 status.refresh()
+        # error handling
         case _:
             print("Error: unknown web UI refresh request.")
 
 
-# dialog message that is reused/shared for errors and information
+# Sets dialog message that is reused/shared for errors and information
 def dialog_message(heading: str, message: str) -> None:
     with ui.dialog(value=True) as dialog:
 
         def close_dialog() -> None:
             state.error_message = None
+            # disconnect msg
             if state.disconnect_message is not None:
                 state.disconnect_message = None
                 ui.navigate.to(connect_page)
+            # shutdown msg
             if state.shutdown_message is not None:
                 state.shutdown_message = None
                 ui.navigate.to(connect_page)
             ui.navigate.reload()
 
+        # clear and hide dialog when complete
         dialog.clear()
         dialog.on("hide", close_dialog)
         with ui.card():
@@ -145,12 +152,13 @@ def listener() -> None:
             if not state.handshake_busy:
                 message = transport.await_response()
                 update = response.handle_response(message=message)
-                refresh(update)  # call refresh to update UI based on response
+                # call refresh to update UI based on response
+                refresh(update)
         except:
             time.sleep(1)
 
 
-# keepalive thread, periodically (20 secs) sends keepalives
+# keepalive thread - periodically (20 secs) sends keepalives
 def keepalive() -> None:
     while True:
         try:
@@ -158,7 +166,7 @@ def keepalive() -> None:
                 request.ping(state.session)
                 time.sleep(20)
                 if not state.keepalive_received:
-                    # we must've lost connection
+                    # we must have lost connection
                     state.online = False
                     refresh(response.Refresh.OFFLINE)
                 state.keepalive_received = False
@@ -194,12 +202,14 @@ def connect_page() -> None:
             global port_changed
             port_changed = True
 
+        # encryption toggle
         def encryption_toggled() -> None:
             if encryption_switch.value and not port_changed:
                 server_port.value = 51820
             elif not encryption_switch.value and not port_changed:
                 server_port.value = 51825
 
+        # welcome msg
         ui.markdown(
             content="""
                     ## **Welcome to WireYapp**
@@ -226,6 +236,7 @@ def connect_page() -> None:
             else:
                 return None
 
+        # get server address and port
         server_address = ui.input(
             label="Server address",
             placeholder="chat.example.org",
@@ -242,19 +253,23 @@ def connect_page() -> None:
             on_change=port_changed_func,
             validation=validate_port,
         )
+        # get encryption switch
         encryption_switch = ui.switch(
             text="Use WireGuard Encryption", on_change=encryption_toggled, value=True
         )
+        # get public key
         wireguard_public_key = ui.input(
             label="WireGuard Public Key (Server)",
             placeholder="ZixewENi85M3vxEUIu0TC5/nrzuUsHAT4ZTdhc8BC0M=",
             value="ZixewENi85M3vxEUIu0TC5/nrzuUsHAT4ZTdhc8BC0M=",
             validation=validate_wireguard,
         ).bind_visibility_from(target_object=encryption_switch, target_name="value")
+        # get private key
         wireguard_private_key = ui.input(
             label="WireGuard Private Key (User)", validation=validate_wireguard
         ).bind_visibility_from(target_object=encryption_switch, target_name="value")
 
+        # connect button
         def connect() -> None:
             ui.spinner()
             ui.label(text="Connecting...")
@@ -322,11 +337,16 @@ def home() -> None:
 # channel chat
 @ui.refreshable
 def channel() -> None:
+    # get channels avail
     channel_description, channel_members = state.get_channel_info(state.current_channel)
+
     # heading information about channel
     with ui.row():
+
+        # show if joined or not
         ui.markdown(content="### " + state.current_channel.get("channel"))
 
+        # refresh button
         def refresh_channel_info() -> None:
             request.channel_info(
                 session=state.session, channel=state.current_channel.get("channel")
@@ -337,6 +357,8 @@ def channel() -> None:
             refresh_button = ui.button(
                 text="Refresh Info", icon="refresh", on_click=refresh_channel_info
             )
+
+        # leave channel button
         if state.current_channel in state.joined_channels:
 
             def leave_channel() -> None:
@@ -348,9 +370,13 @@ def channel() -> None:
             leave_button = ui.button(
                 text="Leave Channel", icon="logout", on_click=leave_channel
             )
+
+    # show description
     if channel_description is not None:
         if len(channel_description) > 0:
             ui.label(text=str(channel_description))
+
+    # show channel members
     channel_members_formatted: str = ""
     for member in channel_members:
         if len(channel_members_formatted) > 0:
@@ -358,12 +384,15 @@ def channel() -> None:
         channel_members_formatted += member
     ui.label(text="Members: " + channel_members_formatted)
     ui.separator()
+
+    # send msgs to channel
     if state.current_channel in state.joined_channels:
         messages(state.current_channel.get("messages"))
     else:
         # must join first before seeing messages
         ui.markdown(content="You aren't joined to this channel.")
 
+        # join channel button
         def join_channel() -> None:
             request.channel_join(
                 session=state.session, channel=state.current_channel.get("channel")
@@ -378,17 +407,22 @@ def channel() -> None:
 # user chat
 @ui.refreshable
 def user() -> None:
+    # get users avail
     status, channels, transport, wireguard_public_key = state.get_user_info(
         state.current_user
     )
+
+    # heading of user chat
     with ui.row():
-        # heading of user chat
+
+        # get user info - online/offline status and transport
         ui.markdown(content="## " + state.current_user.get("username"))
         with ui.card():
             ui.label(text="Status: " + str(status))
         with ui.card():
             ui.label(text="Transport: " + str(transport))
 
+        # refresh user info
         def refresh_user_info() -> None:
             request.whois(
                 session=state.session, username=state.current_user.get("username")
@@ -399,9 +433,13 @@ def user() -> None:
             refresh_button = ui.button(
                 text="Refresh Info", icon="refresh", on_click=refresh_user_info
             )
+
+        # show user public key if avail
         if wireguard_public_key is not None:
             if len(wireguard_public_key) > 0:
                 ui.label(text="WireGuard Public Key: " + str(wireguard_public_key))
+
+    # show all channels user joined in
     channels_formatted: str = ""
     for channel in channels:
         if len(channels_formatted) > 0:
@@ -409,17 +447,21 @@ def user() -> None:
         channels_formatted += channel
     ui.label(text="Channels: " + channels_formatted)
     ui.separator()
+
+    # send msgs to user
     messages(state.current_user.get("messages"))
 
 
-# render messages
+# render messages - stored in a dictionary
 @ui.refreshable
 def messages(msgs: list[dict]) -> None:
     with ui.column().classes("w-full max-w-2xl mx-auto items-stretch"):
         for msg in msgs:
             sent: bool = False
+            # get username for msg
             if msg.get("username") == state.username:
                 sent = True
+            # show msg in text bubble
             ui.chat_message(
                 text=msg.get("message"),
                 name=msg.get("username"),
@@ -433,6 +475,7 @@ def messages(msgs: list[dict]) -> None:
 # render status bar at top of screen in header
 @ui.refreshable
 def status() -> None:
+
     # check if we need to show error or other messages
     if state.error_message is not None:
         dialog_message(heading="Error", message=state.error_message)
@@ -443,7 +486,11 @@ def status() -> None:
         dialog_message(heading="Disconnected", message=state.disconnect_message)
     if state.shutdown_message is not None:
         dialog_message(heading="Server shut down", message=state.shutdown_message)
+
+    # show our current username
     ui.label(text="Username: " + str(state.username))
+
+    # show our online/offline status
     online_status: str = "Offline"
     online_status_icon: str = "cloud_off"
     if state.online:
@@ -451,6 +498,8 @@ def status() -> None:
         online_status_icon = "cloud"
     ui.label(text=online_status)
     ui.icon(name=online_status_icon)
+
+    # show our encryption status
     encryption_status: str = "Unencrypted"
     encryption_status_icon: str = "no_encryption"
     if (state.wireguard_public_key is not None) and (
@@ -460,6 +509,8 @@ def status() -> None:
         encryption_status_icon = "lock"
     ui.label(text=encryption_status)
     ui.icon(name=encryption_status_icon)
+
+    # show remaining requests
     ui.label(text="Remaining requests: " + str(30 - state.get_request_count()))
 
 
@@ -467,9 +518,12 @@ def status() -> None:
 @ui.refreshable
 def homes() -> None:
     with ui.list().props("bordered").style("width: 340px;"):
+
+        # section header
         ui.item_label("Home").props("header").classes("text-bold")
         ui.separator()
 
+        # select home
         def select_home() -> None:
             state.current_channel = None
             state.current_user = None
@@ -480,6 +534,8 @@ def homes() -> None:
             chat.refresh()
 
         item = ui.item(on_click=select_home)
+
+        # display home info
         if state.current_channel is None and state.current_user is None:
             item.set_enabled(False)
             state.server_message_unread_count = 0
@@ -499,6 +555,7 @@ def channels() -> None:
     with ui.list().props("bordered").style("width: 340px;"):
         with ui.item_label("Channels").props("header").classes("text-bold"):
 
+            # create channel with name and description
             def create_channel_dialog() -> None:
                 def create_channel() -> None:
                     request.channel_create(
@@ -520,6 +577,7 @@ def channels() -> None:
                         )
                     dialog.open()
 
+            # create channel button
             with ui.row().classes("w-full justify-end"):
                 ui.button(
                     text="Create", icon="add", on_click=create_channel_dialog
@@ -531,9 +589,13 @@ def channels() -> None:
 
             if state.getting_channel_list:
                 ui.spinner()
+
         ui.separator()
+
+        # show all channels
         for channel in state.channels:
 
+            # show channel info - unread msgs
             def select_channel(c=channel) -> None:
                 state.current_channel = c
                 state.current_user = None
@@ -541,12 +603,12 @@ def channels() -> None:
                 request.channel_info(
                     session=state.session, channel=state.current_channel.get("channel")
                 )
-
                 channels.refresh()
                 users.refresh()
                 homes.refresh()
                 chat.refresh()
 
+            # select channel
             item = ui.item(on_click=select_channel)
             if state.current_channel == channel:
                 item.set_enabled(False)
@@ -561,6 +623,8 @@ def channels() -> None:
                         ui.badge(channel.get("unread"))
                     if channel in state.joined_channels:
                         ui.item_label("Joined")
+
+        # load more channels if avail
         if state.more_channels_available:
             with ui.row().classes("w-full justify-center"):
                 ui.button(
@@ -578,15 +642,19 @@ def users() -> None:
     with ui.list().props("bordered").style("width: 340px;"):
         with ui.item_label("Users").props("header").classes("text-bold"):
 
+            # refresh user list
             def get_user_list() -> None:
                 request.user_list(session=state.session, channel=None, offset=None)
                 users.refresh()
 
             with ui.row().classes("w-full justify-end"):
                 ui.button(icon="refresh", on_click=get_user_list).props("dense")
+
             if state.getting_user_list:
                 ui.spinner()
         ui.separator()
+
+        # show usernames
         for user in state.users:
 
             def select_user(u=user) -> None:
@@ -596,13 +664,14 @@ def users() -> None:
                 request.whois(
                     session=state.session, username=state.current_user.get("username")
                 )
-
                 users.refresh()
                 channels.refresh()
                 homes.refresh()
                 chat.refresh()
 
             item = ui.item(on_click=select_user)
+
+            # show user info
             if state.current_user == user:
                 item.set_enabled(False)
                 user["unread"] = 0
@@ -614,6 +683,8 @@ def users() -> None:
                 with ui.item_section().props("side"):
                     if user.get("unread") > 0:
                         ui.badge(user.get("unread"))
+
+        # show more users if avail
         if state.more_users_available:
             with ui.row().classes("w-full justify-center"):
                 ui.button(
@@ -639,11 +710,12 @@ def header() -> None:
 # header buttons that go in header
 @ui.refreshable
 def header_buttons() -> None:
+
+    # change username dialog
     def change_username_dialog() -> None:
         def change_username() -> None:
             request.set_username(session=state.session, username=username.value)
             ui.spinner()
-
         dialog = ui.dialog(value=True)
         with ui.dialog(value=True) as dialog:
             dialog.clear()
@@ -658,11 +730,13 @@ def header_buttons() -> None:
             dialog.open()
 
     with ui.row().classes("w-full justify-start"):
+        # change username button
         ui.button(
             text="Change Username",
             icon="manage_accounts",
             on_click=change_username_dialog,
         )
+        # disconnect button
         ui.button(
             text="Disconnect",
             icon="logout",
