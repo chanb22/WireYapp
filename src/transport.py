@@ -3,6 +3,12 @@ import state
 from handshake import Handshake
 from encryption_handler import EncryptionHandler
 
+"""
+Handles the packing and unpacking of messages using msgpack.
+Uses the UDP socket to send and receive data.
+Uses encryption classes to handle encryption, if enabled.
+"""
+
 
 # send a request out the socket
 def send_request(request: dict) -> None:

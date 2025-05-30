@@ -5,6 +5,12 @@ from collections import deque
 from encryption_handler import EncryptionHandler
 from handshake import Handshake
 
+"""
+Contains shared state for the application.
+Accessed by the user interface, updated by the response handler.
+Contains functions to update the state in a controlled and centralized manner.
+"""
+
 # these are global state variables
 sock: socket.socket = socket.socket(family=socket.AF_INET, type=socket.SOCK_DGRAM)
 server_address: str | None = None

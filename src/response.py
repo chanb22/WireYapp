@@ -1,5 +1,12 @@
 import state
 
+"""
+Deconstructs messages from the chat server.
+Decides how to handle each message and calls appropriate functions
+Message functions carry out work of updating the shared state.
+Returns a refresh parameter to the user interface so that NiceGUI knows which parts to refresh.
+"""
+
 
 class Message:
     __slots__ = ()  # read-only constants

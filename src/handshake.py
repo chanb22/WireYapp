@@ -6,6 +6,17 @@ from primitives import Primitives
 
 import state
 
+"""
+Contains encryption logic specific to the WireGuard-based handshake process.
+Loads and prepares static keys.
+Constructs initiation message.
+Diffie-Hellman exchange, timestamps, message assembly.
+Sends and receives handshake messages.
+Verifies response.
+Verify MAC, Diffie-Hellman exchange, KDF3.
+Derive transport keys.
+"""
+
 
 class Handshake:
     # Protocol Constants
@@ -480,4 +491,3 @@ if __name__ == "__main__":
     # Example usage
     handshake_manager = Handshake()
     handshake_manager.initiate_handshake()
-

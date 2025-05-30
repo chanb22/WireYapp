@@ -2,6 +2,11 @@ import struct
 from primitives import Primitives
 import collections  # For a simple deque-based window example
 
+"""
+Makes WireGuard-based encryption functionality easier to use with simple functions for encryption and decryption.
+Used by transport.py to encrypt and decrypt messages when encryption is used.
+"""
+
 
 class EncryptionHandler:
     REPLAY_WINDOW_SIZE = 64  # Example size
@@ -141,4 +146,3 @@ class EncryptionHandler:
         except Exception as e:
             print(f"Error during transport message decryption: {e}")
             return None
-

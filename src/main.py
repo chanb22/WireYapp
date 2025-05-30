@@ -7,6 +7,12 @@ import transport
 import request
 import response
 
+"""
+User Interface (NiceGUI)
+Entry-point
+Web-based, runs local web server.
+"""
+
 
 # Decides which parts of UI to refresh based on received msgs
 def refresh(what: response.Message) -> None:
@@ -716,6 +722,7 @@ def header_buttons() -> None:
         def change_username() -> None:
             request.set_username(session=state.session, username=username.value)
             ui.spinner()
+
         dialog = ui.dialog(value=True)
         with ui.dialog(value=True) as dialog:
             dialog.clear()

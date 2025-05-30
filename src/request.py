@@ -2,6 +2,12 @@ import random
 import transport
 import state
 
+"""
+Creates messages to send to the chat server.
+Implements the CSC4026Z chat protocol specification.
+Uses classes of read-only constants for message construction – avoiding hard-coded strings for legibility and reduction of programming errors.
+"""
+
 
 class Message:
     __slots__ = ()  # read-only constants

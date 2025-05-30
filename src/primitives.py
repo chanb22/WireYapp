@@ -7,6 +7,17 @@ import math
 import time
 import nacl.exceptions
 
+"""
+Contains primitives (basic functions) used for WireGuard-like encryption.
+Diffie-Hellman generation.
+Hashing, MAC, HMAC.
+Key derivation functions KDF1, KDF2, KDF3.
+Nonces and timestamps, replay attack prevention.
+AEAD encrypt/decrypt.
+Suite of tests to test for correct crypto behavior.
+Can be invoked by trying to call main function of primitives.py.
+"""
+
 
 class Primitives:
 
@@ -335,4 +346,3 @@ if __name__ == "__main__":
     test_Timestamp_fixed_sample()  # Expected to fail unless Timestamp is modified
     test_MAC()
     print("--- Primitive Testing Complete ---")
-
